@@ -65,3 +65,39 @@ Race: 22:15–02:15 WIB, 240 bar cbBTC 1-menit, ranking murni net PnL, tanpa AI 
   Target dev PnL >+$5 TERCAPAI (+$13,56). Target kalahkan house ema-cross: dicek
   via grade-local (menyusul).
 
+## 18:45 — grade-local (cross-check resmi) + BUG wire-format
+- grade-local --driver process butuh `python3.13` di PATH (VM hanya punya 3.12.3):
+  shim `~/workspace/bin/python3.13 -> /usr/bin/python3.12` (bot + shim hanya stdlib,
+  tidak ada fitur 3.13 — perilaku identik).
+- RUN 1 GAGAL TOTAL: PnL -$80,99, 1.260 trade, fee $50,78, maxDD 8,73%.
+  Akar: 1.440 − 180 = 1.260 — churn menembak di SETIAP bar dari 180 karena
+  `_S["trades"]` tidak pernah naik. Penyebab: fill yang dikirim harness TIDAK
+  membawa field `kind` (engine.ts `record()` men-strip kind/seq/index/
+  rejected_at/position_before_qty/cash_after_quote_units sebelum delivery),
+  sementara main.py menghitung hanya `status == "filled" and kind == "order"`.
+  FIX: hitung dari `status == "filled"` saja. Replay diperbaiki juga (strip
+  field yang sama dari fill) agar tetap setia pada wire format.
+- RUN 2 SETELAH FIX — grade-local = replay PERSIS: PnL **+$13,561881**, 30 trade,
+  0 rejected, maxDD 0,7628%, fee $1,605752, status finished, valid True,
+  l1 reproduced True (2 run, action log identik byte-for-byte).
+  Satu-satunya mismatch: versi Node grader lokal (v24.22.1 vs server v26.13.1) —
+  catatan eksplisit: itu Node-nya grader, bukan entry, tidak mengubah skor.
+- House ema-cross via grade-local: PnL **-$91,37**, 55 trade, maxDD 9,25%,
+  fee $21,25 (beli full-equity $1.000 tiap cross → whipsaw ukuran penuh).
+  **Bot mengalahkan ema-cross sebesar $104,93.**
+
+## 19:05 — Finalisasi repo (SIAP SUBMIT, menunggu go Gadiel)
+- Repo: https://github.com/ferdizi/btc-race-4h-20261129-1500-entry
+  commit `5b9c465` (branch main), LICENSE MIT + baris SPDX, README dengan 3 badge
+  LIVE make.fun, About: homepage = halaman bounty, topics btc/makefun/trading-bot.
+- Isi: main.py, vendor/makefun_bars.py (byte-identik kit), validation/replay.py,
+  RESEARCH.md, BUILD-LOG.md, LICENSE, README.md, .gitignore.
+- Verdict target mock: dev PnL >+$5 ✅ (+$13,56) · ≥20 trade & DD<10% tiap blok ✅
+  (20–25 trade, DD<1%) · kalahkan ema-cross ✅ (+$104,93) · 2 run identik ✅
+  (l1 reproduced) · positif ≥60% blok ❌ (4/20 = 20%, batas struktural ~25–30%).
+- Peluang race (jujur): jendela race 1 blok 4 jam. Bot menang besar di jendela
+  naik (+$8–12) dan rugi maks ~$2,00 di jendela datar/turun — peluang top 50
+  bergantung pada drift jendela race, bukan pada botnya. Perkiraan: ~20%
+  (jendela naik) + peluang kecil di jendela datar kalau field bleed lebih parah.
+
+
